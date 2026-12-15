@@ -269,7 +269,7 @@ class TicketView(discord.ui.View):
                 color=discord.Color.blurple(),
             )
             embed.set_footer(text=BRAND_TEXT)
-            await ticket_channel.send(brand_text(content=member.mention), embed=embed, view=CloseView())
+            await ticket_channel.send(content=brand_text(member.mention), embed=embed, view=CloseView())
             await interaction.followup.send(brand_text(f"チケットを作成しました: {ticket_channel.mention}"), ephemeral=True)
         except discord.Forbidden:
             await interaction.followup.send(brand_text("チャンネルを作成できませんでした。Botのチャンネル管理権限を確認してください。"), ephemeral=True)
