@@ -8,7 +8,7 @@ BRAND_TEXT = "Made by @.walnu_"
 
 def brand_text(value: str) -> str:
     text = str(value)
-    return text if BRAND_TEXT in text else f"{text}\\n\\n{BRAND_TEXT}"
+    return text if BRAND_TEXT in text else f"{text}\n\n{BRAND_TEXT}"
 
 
 import discord
