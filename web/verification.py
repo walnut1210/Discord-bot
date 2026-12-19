@@ -1,7 +1,7 @@
-"""Python port of Verify-web's OAuth2 verification service.
+"""Modified Python port of Verify-web by walnut1210.
 
 The original JavaScript implementation is licensed under Apache-2.0.
-This Python implementation preserves its protocol and database schema.
+This file translates its OAuth2 verification protocol and database schema.
 """
 from __future__ import annotations
 
