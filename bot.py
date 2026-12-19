@@ -358,6 +358,8 @@ class CombinedBot(commands.Bot):
         bot_member = guild.me
         if bot_member is None:
             bot_member = await guild.fetch_member(self.user.id)
+        if not bot_member.guild_permissions.manage_roles:
+            raise RuntimeError("bot_missing_manage_roles")
         if role.managed or role.position >= bot_member.top_role.position:
             raise RuntimeError("role_hierarchy_invalid")
         url = f"https://discord.com/api/v10/guilds/{guild_id}/members/{user_id}"
