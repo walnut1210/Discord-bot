@@ -29,7 +29,8 @@ class VerificationStorageTests(unittest.TestCase):
 
     def test_existing_database_schema_is_migrated(self):
         self.settings.database_path.parent.mkdir(parents=True, exist_ok=True)
-        with sqlite3.connect(self.settings.database_path) as db:
+        db = sqlite3.connect(self.settings.database_path)
+        try:
             db.execute("""CREATE TABLE verification_jobs (
                 id TEXT PRIMARY KEY, user_id TEXT NOT NULL, username TEXT NOT NULL,
                 encrypted_token TEXT NOT NULL, iv TEXT NOT NULL, auth_tag TEXT NOT NULL,
@@ -37,6 +38,9 @@ class VerificationStorageTests(unittest.TestCase):
                 status TEXT NOT NULL DEFAULT 'pending', attempts INTEGER NOT NULL DEFAULT 0,
                 lease_until INTEGER, completed_at TEXT, last_error TEXT
             )""")
+            db.commit()
+        finally:
+            db.close()
         initialize_database(self.settings)
         with sqlite3.connect(self.settings.database_path) as db:
             columns = {row[1] for row in db.execute("PRAGMA table_info(verification_jobs)")}
