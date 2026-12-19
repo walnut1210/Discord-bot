@@ -349,7 +349,11 @@ class CombinedBot(commands.Bot):
         if not guild_id or not role_id:
             raise RuntimeError("verification_guild_or_role_not_configured")
         guild = self.get_guild(guild_id) or await self.fetch_guild(guild_id)
-        role = guild.get_role(role_id) or await guild.fetch_role(role_id)
+        role = guild.get_role(role_id)
+        if role is None:
+            role = discord.utils.get(await guild.fetch_roles(), id=role_id)
+        if role is None:
+            raise RuntimeError("role_not_found")
         bot_member = guild.me
         if bot_member is None:
             bot_member = await guild.fetch_member(self.user.id)
