@@ -14,6 +14,7 @@ from discord import app_commands
 from discord.ext import commands
 from dotenv import load_dotenv
 
+# Verification panel and worker ported from Verify-bot (Apache-2.0); see THIRD_PARTY_LICENSES/.
 from web.verification import Settings as VerificationSettings, create_app as create_verification_app
 
 load_dotenv()
