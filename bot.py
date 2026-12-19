@@ -6,6 +6,7 @@ import random
 import re
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import aiohttp
 import discord
@@ -378,8 +379,13 @@ class CombinedBot(commands.Bot):
         await self.wait_until_ready()
         base_url = os.getenv("VERIFY_INTERNAL_API_URL", self.verification_settings.base_url).rstrip("/")
         secret = self.verification_settings.bot_api_secret
+        parsed_api_url = urlsplit(base_url)
+        local_http = parsed_api_url.scheme == "http" and parsed_api_url.hostname in {"127.0.0.1", "localhost", "::1"}
         if not base_url or len(secret) < 32:
             log.error("Verification worker is disabled: VERIFY_BASE_URL or VERIFY_BOT_API_SECRET is missing.")
+            return
+        if parsed_api_url.scheme != "https" and not local_http:
+            log.error("VERIFY_INTERNAL_API_URL must use HTTPS unless it points to localhost.")
             return
         poll_ms = max(2000, min(int(os.getenv("VERIFY_POLL_INTERVAL_MS", "5000")), 60000))
         headers = {"Authorization": f"Bearer {secret}"}
