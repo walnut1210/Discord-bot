@@ -377,7 +377,9 @@ class CombinedBot(commands.Bot):
 
     async def _verification_worker(self) -> None:
         await self.wait_until_ready()
-        base_url = os.getenv("VERIFY_INTERNAL_API_URL", self.verification_settings.base_url).rstrip("/")
+        web_port = os.getenv("VERIFY_WEB_PORT") or os.getenv("PORT", "3000")
+        default_internal_url = f"http://127.0.0.1:{web_port}"
+        base_url = (os.getenv("VERIFY_INTERNAL_API_URL") or default_internal_url).rstrip("/")
         secret = self.verification_settings.bot_api_secret
         parsed_api_url = urlsplit(base_url)
         local_http = parsed_api_url.scheme == "http" and parsed_api_url.hostname in {"127.0.0.1", "localhost", "::1"}
@@ -611,7 +613,7 @@ async def run_services() -> None:
     config = uvicorn.Config(
         app,
         host=os.getenv("VERIFY_WEB_HOST", "0.0.0.0"),
-        port=int(os.getenv("VERIFY_WEB_PORT", os.getenv("PORT", "3000"))),
+        port=int(os.getenv("VERIFY_WEB_PORT") or os.getenv("PORT", "3000")),
         log_level="info",
         proxy_headers=True,
         forwarded_allow_ips=os.getenv("VERIFY_TRUSTED_PROXY_IPS", "127.0.0.1"),
