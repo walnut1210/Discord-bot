@@ -15,6 +15,7 @@ import secrets
 import sqlite3
 import time
 import uuid
+from contextlib import contextmanager
 from collections import defaultdict, deque
 from datetime import datetime, timezone
 from pathlib import Path
@@ -68,13 +69,21 @@ def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def database(settings: Settings) -> sqlite3.Connection:
+@contextmanager
+def database(settings: Settings):
     settings.database_path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(settings.database_path, timeout=5)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA busy_timeout = 5000")
     conn.execute("PRAGMA journal_mode = WAL")
-    return conn
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 def initialize_database(settings: Settings) -> None:
@@ -282,10 +291,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         require_bot_auth(request)
         now_ms = int(time.time() * 1000)
         with database(settings) as db:
+            db.execute("BEGIN IMMEDIATE")
             db.execute("""UPDATE verification_jobs SET status='failed', encrypted_token='', iv='', auth_tag='',
                 lease_until=NULL, last_error='worker_lease_expired'
                 WHERE status='processing' AND attempts >= ? AND lease_until < ?""", (MAX_ATTEMPTS, now_ms))
-            db.execute("BEGIN IMMEDIATE")
             row = db.execute("""SELECT * FROM verification_jobs WHERE attempts < ?
                 AND (status='pending' OR (status='processing' AND lease_until < ?))
                 ORDER BY created_at ASC LIMIT 1""", (MAX_ATTEMPTS, now_ms)).fetchone()
