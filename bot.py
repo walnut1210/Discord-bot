@@ -373,7 +373,7 @@ class CombinedBot(commands.Bot):
 
     async def _verification_worker(self) -> None:
         await self.wait_until_ready()
-        base_url = self.verification_settings.base_url.rstrip("/")
+        base_url = os.getenv("VERIFY_INTERNAL_API_URL", self.verification_settings.base_url).rstrip("/")
         secret = self.verification_settings.bot_api_secret
         if not base_url or len(secret) < 32:
             log.error("Verification worker is disabled: VERIFY_BASE_URL or VERIFY_BOT_API_SECRET is missing.")
