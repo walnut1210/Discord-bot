@@ -96,8 +96,8 @@ OAuth2で要求するユーザー権限は `identify`、`email`、`guilds.join` 
 | `VERIFY_BOT_API_SECRET` | WebとBot間の内部API共有秘密鍵（32文字以上） |
 | `VERIFY_JOB_ENCRYPTION_KEY` | AES-256-GCM鍵（32バイトを表す64桁の16進数） |
 | `VERIFY_WEBHOOK_URL` | 成功通知Webhook（任意） |
-| `VERIFY_WEB_PORT` | Webサーバーの待受ポート（初期値3000） |
-| `VERIFY_INTERNAL_API_URL` | BotからWeb APIへの内部接続先（初期値 `http://127.0.0.1:3000`） |
+| `VERIFY_WEB_PORT` | Webサーバーの待受ポート（未指定ならホスティング側の `PORT`、それもなければ3000） |
+| `VERIFY_INTERNAL_API_URL` | BotからWeb APIへの内部接続先（未指定ならlocalhostとWeb待受ポートから自動決定） |
 | `VERIFY_POLL_INTERVAL_MS` | ジョブ確認間隔（2,000〜60,000ms） |
 | `TRUST_PROXY_HOPS` | 信頼するリバースプロキシの段数（直結なら0） |
 | `VERIFY_DATABASE_PATH` | 認証SQLite DBの保存先 |
