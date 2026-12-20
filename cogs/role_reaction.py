@@ -3,6 +3,14 @@ import logging
 from pathlib import Path
 from typing import Any
 
+BRAND_TEXT = "Made by @.walnu_"
+
+
+def brand_text(value: str) -> str:
+    text = str(value)
+    return text if BRAND_TEXT in text else f"{text}\n\n{BRAND_TEXT}"
+
+
 import discord
 from discord import app_commands
 from discord.ext import commands
@@ -39,7 +47,7 @@ def make_embed(panel: dict[str, Any]) -> discord.Embed:
     if rows:
         description += "\n\n" + "\n".join(rows)
     embed = discord.Embed(title=panel["title"], description=description, color=discord.Color.blurple())
-    embed.set_footer(text="リアクションを付けるとロール付与、外すと解除")
+    embed.set_footer(text="リアクションを付けるとロール付与、外すと解除 • Made by @.walnu_")
     return embed
 
 
@@ -54,17 +62,17 @@ class RolePanel(commands.Cog):
                              title: app_commands.Range[str, 1, 100] = "ロール選択",
                              description: app_commands.Range[str, 1, 1000] = "希望するロールのリアクションを選択してください。"):
         if not interaction.permissions.manage_guild:
-            return await interaction.response.send_message("サーバー管理権限が必要です。", ephemeral=True)
+            return await interaction.response.send_message(brand_text("サーバー管理権限が必要です。"), ephemeral=True)
         panel = {"guild_id": interaction.guild_id, "channel_id": channel.id, "title": title,
                  "description": description, "roles": {}}
         try:
             message = await channel.send(embed=make_embed(panel))
         except discord.HTTPException:
-            return await interaction.response.send_message("パネルを送信できません。Botの権限を確認してください。", ephemeral=True)
+            return await interaction.response.send_message(brand_text("パネルを送信できません。Botの権限を確認してください。"), ephemeral=True)
         panel["message_id"] = message.id
         self.panels[str(message.id)] = panel
         save_panels(self.panels)
-        await interaction.response.send_message(f"パネルを作成しました: {message.jump_url}\nメッセージID: {message.id}", ephemeral=True)
+        await interaction.response.send_message(brand_text(f"パネルを作成しました: {message.jump_url}\nメッセージID: {message.id}"), ephemeral=True)
 
     @app_commands.command(name="role-panel-add", description="パネルに絵文字とロールを登録")
     @app_commands.guild_only()
@@ -73,11 +81,11 @@ class RolePanel(commands.Cog):
                           role: discord.Role, emoji: app_commands.Range[str, 1, 64]):
         panel = self.panels.get(message_id.strip())
         if not interaction.permissions.manage_guild or not panel or panel["guild_id"] != interaction.guild_id:
-            return await interaction.response.send_message("権限がないか、パネルが見つかりません。", ephemeral=True)
+            return await interaction.response.send_message(brand_text("権限がないか、パネルが見つかりません。"), ephemeral=True)
         guild = interaction.guild
         me = guild.me if guild else None
         if me is None or role.is_default() or role.managed or not me.guild_permissions.manage_roles or role >= me.top_role:
-            return await interaction.response.send_message("Botのロール管理権限またはロール階層を確認してください。", ephemeral=True)
+            return await interaction.response.send_message(brand_text("Botのロール管理権限またはロール階層を確認してください。"), ephemeral=True)
         try:
             parsed = discord.PartialEmoji.from_str(emoji.strip())
             channel = self.bot.get_channel(panel["channel_id"]) or await self.bot.fetch_channel(panel["channel_id"])
@@ -88,8 +96,8 @@ class RolePanel(commands.Cog):
             save_panels(self.panels)
         except (discord.HTTPException, ValueError, AttributeError):
             log.exception("Failed to register reaction role")
-            return await interaction.response.send_message("登録に失敗しました。メッセージとBot権限を確認してください。", ephemeral=True)
-        await interaction.response.send_message(f"{parsed} → {role.mention} を登録しました。", ephemeral=True)
+            return await interaction.response.send_message(brand_text("登録に失敗しました。メッセージとBot権限を確認してください。"), ephemeral=True)
+        await interaction.response.send_message(brand_text(f"{parsed} → {role.mention} を登録しました。"), ephemeral=True)
 
     @app_commands.command(name="role-panel-remove", description="パネルから絵文字とロールの登録を削除")
     @app_commands.guild_only()
@@ -98,10 +106,10 @@ class RolePanel(commands.Cog):
                              emoji: app_commands.Range[str, 1, 64]):
         panel = self.panels.get(message_id.strip())
         if not interaction.permissions.manage_guild or not panel or panel["guild_id"] != interaction.guild_id:
-            return await interaction.response.send_message("権限がないか、パネルが見つかりません。", ephemeral=True)
+            return await interaction.response.send_message(brand_text("権限がないか、パネルが見つかりません。"), ephemeral=True)
         key = str(discord.PartialEmoji.from_str(emoji.strip()))
         if key not in panel["roles"]:
-            return await interaction.response.send_message("登録が見つかりません。", ephemeral=True)
+            return await interaction.response.send_message(brand_text("登録が見つかりません。"), ephemeral=True)
         try:
             channel = self.bot.get_channel(panel["channel_id"]) or await self.bot.fetch_channel(panel["channel_id"])
             message = await channel.fetch_message(int(message_id))
@@ -113,8 +121,8 @@ class RolePanel(commands.Cog):
             save_panels(self.panels)
         except discord.HTTPException:
             log.exception("Failed to remove reaction role")
-            return await interaction.response.send_message("削除に失敗しました。", ephemeral=True)
-        await interaction.response.send_message("登録を削除しました。", ephemeral=True)
+            return await interaction.response.send_message(brand_text("削除に失敗しました。"), ephemeral=True)
+        await interaction.response.send_message(brand_text("登録を削除しました。"), ephemeral=True)
 
     async def member_for(self, guild: discord.Guild, user_id: int):
         member = guild.get_member(user_id)
