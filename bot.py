@@ -15,7 +15,7 @@ from discord import app_commands
 from discord.ext import commands
 from dotenv import load_dotenv
 
-BRAND_TEXT = "Made by @.walnu_"
+BRAND_TEXT = "Made by @.walnut_"
 
 
 def brand_text(value: str) -> str:
@@ -72,7 +72,7 @@ def giveaway_embed(data: dict[str, Any], ended: bool = False) -> discord.Embed:
         description=text,
         color=discord.Color.dark_grey() if ended else discord.Color.blurple(),
     )
-    embed.set_footer(text=f"Giveaway ID: {data.get('message_id', '作成中')} • Made by @.walnu_")
+    embed.set_footer(text=f"Giveaway ID: {data.get('message_id', '作成中')} • Made by @.walnut_")
     return embed
 
 
