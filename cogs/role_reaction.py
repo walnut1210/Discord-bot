@@ -3,7 +3,7 @@ import logging
 from pathlib import Path
 from typing import Any
 
-BRAND_TEXT = "Made by @.walnu_"
+BRAND_TEXT = "Made by @.walnut_"
 
 
 def brand_text(value: str) -> str:
@@ -47,7 +47,7 @@ def make_embed(panel: dict[str, Any]) -> discord.Embed:
     if rows:
         description += "\n\n" + "\n".join(rows)
     embed = discord.Embed(title=panel["title"], description=description, color=discord.Color.blurple())
-    embed.set_footer(text="リアクションを付けるとロール付与、外すと解除 • Made by @.walnu_")
+    embed.set_footer(text="リアクションを付けるとロール付与、外すと解除 • Made by @.walnut_")
     return embed
 
 
