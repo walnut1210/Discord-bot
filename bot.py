@@ -297,8 +297,6 @@ class CombinedBot(commands.Bot):
             name="認証パネル",
             description="このチャンネルにサーバー認証パネルを設置します",
             callback=self.verification_panel,
-            default_permissions=discord.Permissions(manage_guild=True),
-            guild_only=True,
         ))
         if GUILD_ID:
             guild = discord.Object(id=GUILD_ID)
@@ -314,6 +312,8 @@ class CombinedBot(commands.Bot):
     async def on_ready(self) -> None:
         log.info("Logged in as %s (%s)", self.user, self.user.id if self.user else "unknown")
 
+    @app_commands.default_permissions(manage_guild=True)
+    @app_commands.guild_only()
     async def verification_panel(self, interaction: discord.Interaction) -> None:
         settings = self.verification_settings
         if not interaction.guild or not interaction.channel:
