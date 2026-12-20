@@ -11,3 +11,8 @@ venv/
 data/giveaways.json
 data/reaction_roles.json
 data/*.tmp
+
+# Verification database and SQLite runtime files
+data/verification.sqlite
+data/verification.sqlite-shm
+data/verification.sqlite-wal
