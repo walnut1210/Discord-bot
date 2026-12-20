@@ -10,6 +10,7 @@ Giveaway（抽選）・Ticket（問い合わせ管理）・Role（リアクシ�
 - `/giveaway create`：リアクション参加型の抽選を作成
 - `/giveaway end`：抽選を手動終了
 - `/giveaway reroll`：終了済み抽選を再抽選（過去の当選者は除外）
+- 🎉リアクションで参加し、外すと辞退
 - 締切時に参加者を取得してランダム抽選
 - `data/giveaways.json` に保存し、再起動後に締切タイマーを復元
 
@@ -18,7 +19,8 @@ Giveaway（抽選）・Ticket（問い合わせ管理）・Role（リアクシ�
 - `/role-panel-add`：パネルに絵文字とロールの組み合わせを登録
 - `/role-panel-remove`：登録済みの組み合わせを削除
 - リアクション追加でロール付与、削除でロール解除
-- `data/reaction_roles.json` に設定を保存
+- Unicode絵文字・サーバー絵文字に対応
+- `data/reaction_roles.json` に設定を保存し、再起動後も復元
 
 ### Ticket
 - `/ticket-panel`：チケット作成パネルを設置
@@ -26,6 +28,7 @@ Giveaway（抽選）・Ticket（問い合わせ管理）・Role（リアクシ�
 - 作成者とモデレーターロールのみ閲覧可能
 - `/ticket-close` またはチケット内ボタンでクローズ
 - 再起動後もパネルとボタンが動作
+- チケットを閉じるとチャンネルは5秒後に削除
 
 ### Verification（Discord OAuth2認証）
 - `/認証パネル`：認証リンク付きパネルを設置（サーバー管理権限が必要）
@@ -87,6 +90,9 @@ OAuth2で要求するユーザー権限は `identify`、`email`、`guilds.join` 
 | 変数 | 説明 |
 | --- | --- |
 | `DISCORD_TOKEN` | Discord Bot Token |
+| `MOD_ROLE_ID` | チケット対応ロールのID |
+| `TICKET_CATEGORY_ID` | チケット作成先カテゴリID |
+| `GIVEAWAY_EMOJI` | 参加リアクション（任意、初期値 🎉） |
 | `GUILD_ID` | slash commandを先行登録するサーバーID（任意） |
 | `VERIFY_GUILD_ID` | 認証対象サーバーID（未指定なら `GUILD_ID` を使用） |
 | `VERIFIED_ROLE_ID` | 認証成功時に付与するロールID |
@@ -100,6 +106,7 @@ OAuth2で要求するユーザー権限は `identify`、`email`、`guilds.join` 
 | `VERIFY_INTERNAL_API_URL` | BotからWeb APIへの内部接続先（未指定ならlocalhostとWeb待受ポートから自動決定） |
 | `VERIFY_POLL_INTERVAL_MS` | ジョブ確認間隔（2,000〜60,000ms） |
 | `TRUST_PROXY_HOPS` | 信頼するリバースプロキシの段数（直結なら0） |
+| `VERIFY_TRUSTED_PROXY_IPS` | Uvicornが転送ヘッダーを信頼するプロキシIP |
 | `VERIFY_DATABASE_PATH` | 認証SQLite DBの保存先 |
 
 秘密鍵はそれぞれ別々に生成してください。
@@ -131,6 +138,8 @@ OAuth2のRedirect URIはHTTPS必須です。アプリは `VERIFY_WEB_HOST` / `VE
 - Manage Roles（リアクションロール・認証ロール用）
 
 認証済みロールはBotの最高位ロールより下に配置してください。BotのOAuth2招待URLには `bot` と `applications.commands` のScopeを指定します。
+
+Privileged Gateway Intents（Server Members、Message Content、Presence）は不要です。
 
 ## 起動
 
