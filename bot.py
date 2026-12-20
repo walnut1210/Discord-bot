@@ -15,6 +15,13 @@ from discord import app_commands
 from discord.ext import commands
 from dotenv import load_dotenv
 
+BRAND_TEXT = "Made by @.walnu_"
+
+
+def brand_text(value: str) -> str:
+    text = str(value)
+    return text if BRAND_TEXT in text else f"{text}\n\n{BRAND_TEXT}"
+
 # Verification panel and worker ported from Verify-bot (Apache-2.0); see THIRD_PARTY_LICENSES/.
 from web.verification import Settings as VerificationSettings, create_app as create_verification_app
 
@@ -65,7 +72,7 @@ def giveaway_embed(data: dict[str, Any], ended: bool = False) -> discord.Embed:
         description=text,
         color=discord.Color.dark_grey() if ended else discord.Color.blurple(),
     )
-    embed.set_footer(text=f"Giveaway ID: {data.get('message_id', '作成中')}")
+    embed.set_footer(text=f"Giveaway ID: {data.get('message_id', '作成中')} • Made by @.walnu_")
     return embed
 
 
@@ -88,11 +95,11 @@ class GiveawayGroup(app_commands.Group):
         channel: discord.TextChannel | None = None,
     ) -> None:
         if not interaction.permissions.manage_guild:
-            await interaction.response.send_message("サーバー管理権限が必要です。", ephemeral=True)
+            await interaction.response.send_message(brand_text("サーバー管理権限が必要です。"), ephemeral=True)
             return
         target = channel or interaction.channel
         if not isinstance(target, discord.TextChannel):
-            await interaction.response.send_message("開催先にはテキストチャンネルを指定してください。", ephemeral=True)
+            await interaction.response.send_message(brand_text("開催先にはテキストチャンネルを指定してください。"), ephemeral=True)
             return
         await interaction.response.defer(ephemeral=True)
         now = int(discord.utils.utcnow().timestamp())
@@ -115,39 +122,39 @@ class GiveawayGroup(app_commands.Group):
             await message.add_reaction(GIVEAWAY_EMOJI)
             interaction.client.schedule_giveaway(str(message.id))
             await interaction.followup.send(
-                f"抽選を作成しました: {target.mention}\nメッセージID: {message.id}",
+                brand_text(f"抽選を作成しました: {target.mention}\nメッセージID: {message.id}"),
                 ephemeral=True,
             )
         except discord.HTTPException:
             log.exception("Giveaway creation failed")
-            await interaction.followup.send("抽選の作成に失敗しました。Botの権限を確認してください。", ephemeral=True)
+            await interaction.followup.send(brand_text("抽選の作成に失敗しました。Botの権限を確認してください。"), ephemeral=True)
 
     @app_commands.command(name="reroll", description="終了した抽選を再抽選します（過去の当選者は除外）")
     @app_commands.guild_only()
     async def reroll(self, interaction: discord.Interaction, message_id: str) -> None:
         if not interaction.permissions.manage_guild:
-            await interaction.response.send_message("サーバー管理権限が必要です。", ephemeral=True)
+            await interaction.response.send_message(brand_text("サーバー管理権限が必要です。"), ephemeral=True)
             return
         message_id = message_id.strip()
         if not re.fullmatch(r"\d{17,20}", message_id):
-            await interaction.response.send_message("メッセージIDの形式が正しくありません。", ephemeral=True)
+            await interaction.response.send_message(brand_text("メッセージIDの形式が正しくありません。"), ephemeral=True)
             return
         data = interaction.client.giveaways.get(message_id)
         if not data or data.get("guild_id") != interaction.guild_id:
-            await interaction.response.send_message("このサーバーの抽選が見つかりません。", ephemeral=True)
+            await interaction.response.send_message(brand_text("このサーバーの抽選が見つかりません。"), ephemeral=True)
             return
         if not data.get("ended"):
-            await interaction.response.send_message("開催中の抽選は再抽選できません。先に終了してください。", ephemeral=True)
+            await interaction.response.send_message(brand_text("開催中の抽選は再抽選できません。先に終了してください。"), ephemeral=True)
             return
         await interaction.response.defer(ephemeral=True)
         result = await interaction.client.reroll_giveaway(message_id)
         if not result:
-            await interaction.followup.send("抽選メッセージを取得できませんでした。", ephemeral=True)
+            await interaction.followup.send(brand_text("抽選メッセージを取得できませんでした。"), ephemeral=True)
         elif "error" in result:
-            await interaction.followup.send(result["error"], ephemeral=True)
+            await interaction.followup.send(brand_text(result["error"]), ephemeral=True)
         else:
             await interaction.followup.send(
-                f"再抽選が完了しました。再抽選: {result['reroll_count']} 回目 / 当選者: {len(result['winners'])} 人",
+                brand_text(f"再抽選が完了しました。再抽選: {result['reroll_count']} 回目 / 当選者: {len(result['winners'])} 人"),
                 ephemeral=True,
             )
 
@@ -155,26 +162,26 @@ class GiveawayGroup(app_commands.Group):
     @app_commands.guild_only()
     async def end(self, interaction: discord.Interaction, message_id: str) -> None:
         if not interaction.permissions.manage_guild:
-            await interaction.response.send_message("サーバー管理権限が必要です。", ephemeral=True)
+            await interaction.response.send_message(brand_text("サーバー管理権限が必要です。"), ephemeral=True)
             return
         message_id = message_id.strip()
         if not re.fullmatch(r"\d{17,20}", message_id):
-            await interaction.response.send_message("メッセージIDの形式が正しくありません。", ephemeral=True)
+            await interaction.response.send_message(brand_text("メッセージIDの形式が正しくありません。"), ephemeral=True)
             return
         data = interaction.client.giveaways.get(message_id)
         if not data or data.get("ended"):
-            await interaction.response.send_message("開催中の抽選が見つかりません。", ephemeral=True)
+            await interaction.response.send_message(brand_text("開催中の抽選が見つかりません。"), ephemeral=True)
             return
         if data["guild_id"] != interaction.guild_id:
-            await interaction.response.send_message("このサーバーの抽選ではありません。", ephemeral=True)
+            await interaction.response.send_message(brand_text("このサーバーの抽選ではありません。"), ephemeral=True)
             return
         await interaction.response.defer(ephemeral=True)
         result = await interaction.client.finish_giveaway(message_id, "主催者による手動終了")
         if result is None:
-            await interaction.followup.send("抽選を終了できませんでした。", ephemeral=True)
+            await interaction.followup.send(brand_text("抽選を終了できませんでした。"), ephemeral=True)
         else:
             await interaction.followup.send(
-                f"抽選を終了しました。参加者: {result['entrants']} 人 / 当選者: {len(result['winners'])} 人",
+                brand_text(f"抽選を終了しました。参加者: {result['entrants']} 人 / 当選者: {len(result['winners'])} 人"),
                 ephemeral=True,
             )
 
@@ -198,15 +205,15 @@ def can_close_ticket(member: discord.Member, channel: discord.TextChannel) -> bo
 async def close_ticket(interaction: discord.Interaction) -> None:
     channel, member = interaction.channel, interaction.user
     if not isinstance(channel, discord.TextChannel) or not isinstance(member, discord.Member):
-        await interaction.response.send_message("チケットチャンネル内で実行してください。", ephemeral=True)
+        await interaction.response.send_message(brand_text("チケットチャンネル内で実行してください。"), ephemeral=True)
         return
     if get_ticket_creator(channel) is None:
-        await interaction.response.send_message("このチャンネルはチケットとして認識できません。", ephemeral=True)
+        await interaction.response.send_message(brand_text("このチャンネルはチケットとして認識できません。"), ephemeral=True)
         return
     if not can_close_ticket(member, channel):
-        await interaction.response.send_message("チケットを閉じる権限がありません。", ephemeral=True)
+        await interaction.response.send_message(brand_text("チケットを閉じる権限がありません。"), ephemeral=True)
         return
-    await interaction.response.send_message("チケットを閉じます。このチャンネルは5秒後に削除されます。")
+    await interaction.response.send_message(brand_text("チケットを閉じます。このチャンネルは5秒後に削除されます。"))
     await asyncio.sleep(5)
     try:
         await channel.delete(reason=f"Ticket closed by {member} ({member.id})")
@@ -231,20 +238,20 @@ class TicketView(discord.ui.View):
     async def create_button(self, interaction: discord.Interaction, button: discord.ui.Button) -> None:
         guild, member = interaction.guild, interaction.user
         if guild is None or not isinstance(member, discord.Member):
-            await interaction.response.send_message("サーバー内でのみ利用できます。", ephemeral=True)
+            await interaction.response.send_message(brand_text("サーバー内でのみ利用できます。"), ephemeral=True)
             return
         category = guild.get_channel(TICKET_CATEGORY_ID)
         if not isinstance(category, discord.CategoryChannel):
-            await interaction.response.send_message("チケットカテゴリが見つかりません。設定を確認してください。", ephemeral=True)
+            await interaction.response.send_message(brand_text("チケットカテゴリが見つかりません。設定を確認してください。"), ephemeral=True)
             return
         for existing in category.text_channels:
             if get_ticket_creator(existing) == member.id:
-                await interaction.response.send_message(f"すでにチケットがあります: {existing.mention}", ephemeral=True)
+                await interaction.response.send_message(brand_text(f"すでにチケットがあります: {existing.mention}"), ephemeral=True)
                 return
         moderator_role = guild.get_role(MOD_ROLE_ID)
         bot_member = guild.me
         if moderator_role is None or bot_member is None:
-            await interaction.response.send_message("モデレーターロールまたはBotのメンバー情報が見つかりません。", ephemeral=True)
+            await interaction.response.send_message(brand_text("モデレーターロールまたはBotのメンバー情報が見つかりません。"), ephemeral=True)
             return
         overwrites = {
             guild.default_role: discord.PermissionOverwrite(view_channel=False),
@@ -266,13 +273,14 @@ class TicketView(discord.ui.View):
                 description=f"{member.mention} さんのチケットを作成しました。\nこちらにお問い合わせ内容を送信してください。\n対応が終了したら、下のボタンからチケットを閉じられます。",
                 color=discord.Color.blurple(),
             )
-            await ticket_channel.send(content=member.mention, embed=embed, view=CloseView())
-            await interaction.followup.send(f"チケットを作成しました: {ticket_channel.mention}", ephemeral=True)
+            embed.set_footer(text=BRAND_TEXT)
+            await ticket_channel.send(content=brand_text(member.mention), embed=embed, view=CloseView())
+            await interaction.followup.send(brand_text(f"チケットを作成しました: {ticket_channel.mention}"), ephemeral=True)
         except discord.Forbidden:
-            await interaction.followup.send("チャンネルを作成できませんでした。Botのチャンネル管理権限を確認してください。", ephemeral=True)
+            await interaction.followup.send(brand_text("チャンネルを作成できませんでした。Botのチャンネル管理権限を確認してください。"), ephemeral=True)
         except discord.HTTPException:
             log.exception("Failed to create ticket channel")
-            await interaction.followup.send("チケットの作成中にエラーが発生しました。", ephemeral=True)
+            await interaction.followup.send(brand_text("チケットの作成中にエラーが発生しました。"), ephemeral=True)
 
 
 class CombinedBot(commands.Bot):
@@ -317,28 +325,28 @@ class CombinedBot(commands.Bot):
     async def verification_panel(self, interaction: discord.Interaction) -> None:
         settings = self.verification_settings
         if not interaction.guild or not interaction.channel:
-            await interaction.response.send_message("サーバー内で実行してください。", ephemeral=True)
+            await interaction.response.send_message(brand_text("サーバー内で実行してください。"), ephemeral=True)
             return
         configured_guild = int(os.getenv("VERIFY_GUILD_ID", os.getenv("GUILD_ID", "0")))
         if configured_guild and interaction.guild_id != configured_guild:
-            await interaction.response.send_message("このコマンドは設定されたサーバー内で使用してください。", ephemeral=True)
+            await interaction.response.send_message(brand_text("このコマンドは設定されたサーバー内で使用してください。"), ephemeral=True)
             return
         if not interaction.permissions.manage_guild:
-            await interaction.response.send_message("サーバー管理権限が必要です。", ephemeral=True)
+            await interaction.response.send_message(brand_text("サーバー管理権限が必要です。"), ephemeral=True)
             return
         if not settings.base_url.startswith("https://"):
-            await interaction.response.send_message("認証WebサイトのURLが設定されていません。", ephemeral=True)
+            await interaction.response.send_message(brand_text("認証WebサイトのURLが設定されていません。"), ephemeral=True)
             return
         embed = discord.Embed(
             title="サーバー認証",
             description="サーバーに参加した方は、以下のボタンからDiscord認証を行ってください。\n\n認証が完了すると、自動的に認証済みロールが付与されます。",
             color=discord.Color.blurple(),
         )
-        embed.set_footer(text="Verify System")
+        embed.set_footer(text=f"Verify System • {BRAND_TEXT}")
         view = discord.ui.View(timeout=None)
         view.add_item(discord.ui.Button(label="Discordで認証する", style=discord.ButtonStyle.link, url=settings.base_url + "/auth/discord"))
         await interaction.channel.send(embed=embed, view=view)
-        await interaction.response.send_message("認証パネルを設置しました。", ephemeral=True)
+        await interaction.response.send_message(brand_text("認証パネルを設置しました。"), ephemeral=True)
 
     async def _process_verification_job(self, job: dict[str, Any], session: aiohttp.ClientSession) -> None:
         job_id = job.get("jobId")
@@ -488,9 +496,9 @@ class CombinedBot(commands.Bot):
             winner_text = ", ".join(user.mention for user in winners)
             try:
                 await channel.send(
-                    f"🔄 **再抽選結果：{data['prize']}**（再抽選 {data['reroll_count']} 回目）\\n"
+                    brand_text(f"🔄 **再抽選結果：{data['prize']}**（再抽選 {data['reroll_count']} 回目）\\n"
                     f"当選者: {winner_text}\\n"
-                    f"※過去の当選者は再選出対象から除外しています。",
+                    f"※過去の当選者は再選出対象から除外しています。"),
                     allowed_mentions=discord.AllowedMentions(users=winners),
                 )
             except discord.HTTPException:
@@ -559,7 +567,7 @@ class CombinedBot(commands.Bot):
             if channel is not None:
                 try:
                     await channel.send(
-                        f"🎊 **抽選結果：{data['prize']}**\n当選者: {winner_text}\n（{reason}）",
+                        brand_text(f"🎊 **抽選結果：{data['prize']}**\n当選者: {winner_text}\n（{reason}）"),
                         allowed_mentions=discord.AllowedMentions(users=winners),
                     )
                 except discord.HTTPException:
@@ -584,10 +592,10 @@ bot = CombinedBot()
 @app_commands.guild_only()
 async def ticket_panel(interaction: discord.Interaction) -> None:
     if not interaction.permissions.manage_guild:
-        await interaction.response.send_message("サーバー管理権限が必要です。", ephemeral=True)
+        await interaction.response.send_message(brand_text("サーバー管理権限が必要です。"), ephemeral=True)
         return
     if not isinstance(interaction.channel, (discord.TextChannel, discord.Thread)):
-        await interaction.response.send_message("テキストチャンネル内で実行してください。", ephemeral=True)
+        await interaction.response.send_message(brand_text("テキストチャンネル内で実行してください。"), ephemeral=True)
         return
     embed = discord.Embed(
         title="お問い合わせ",
@@ -595,7 +603,7 @@ async def ticket_panel(interaction: discord.Interaction) -> None:
         color=discord.Color.blurple(),
     )
     await interaction.channel.send(embed=embed, view=TicketView())
-    await interaction.response.send_message("チケットパネルを設置しました。", ephemeral=True)
+    await interaction.response.send_message(brand_text("チケットパネルを設置しました。"), ephemeral=True)
 
 
 @bot.tree.command(name="ticket-close", description="現在のチケットを閉じます。")
