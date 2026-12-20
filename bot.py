@@ -6,6 +6,14 @@ import random
 import re
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
+
+import aiohttp
+import discord
+import uvicorn
+from discord import app_commands
+from discord.ext import commands
+from dotenv import load_dotenv
 
 BRAND_TEXT = "Made by @.walnu_"
 
@@ -14,11 +22,8 @@ def brand_text(value: str) -> str:
     text = str(value)
     return text if BRAND_TEXT in text else f"{text}\n\n{BRAND_TEXT}"
 
-
-import discord
-from discord import app_commands
-from discord.ext import commands
-from dotenv import load_dotenv
+# Verification panel and worker ported from Verify-bot (Apache-2.0); see THIRD_PARTY_LICENSES/.
+from web.verification import Settings as VerificationSettings, create_app as create_verification_app
 
 load_dotenv()
 TOKEN = os.getenv("DISCORD_TOKEN")
@@ -288,12 +293,19 @@ class CombinedBot(commands.Bot):
         self.giveaways: dict[str, dict[str, Any]] = load_giveaways()
         self.giveaway_tasks: dict[str, asyncio.Task[None]] = {}
         self.giveaway_locks: dict[str, asyncio.Lock] = {}
+        self.verification_settings = VerificationSettings()
+        self.verification_task: asyncio.Task[None] | None = None
 
     async def setup_hook(self) -> None:
         self.add_view(TicketView())
         self.add_view(CloseView())
         await self.load_extension("cogs.role_reaction")
         self.tree.add_command(GiveawayGroup())
+        self.tree.add_command(app_commands.Command(
+            name="認証パネル",
+            description="このチャンネルにサーバー認証パネルを設置します",
+            callback=self.verification_panel,
+        ))
         if GUILD_ID:
             guild = discord.Object(id=GUILD_ID)
             self.tree.copy_global_to(guild=guild)
@@ -303,9 +315,137 @@ class CombinedBot(commands.Bot):
         for message_id, data in self.giveaways.items():
             if not data.get("ended"):
                 self.schedule_giveaway(message_id)
+        self.verification_task = asyncio.create_task(self._verification_worker(), name="verification-worker")
 
     async def on_ready(self) -> None:
         log.info("Logged in as %s (%s)", self.user, self.user.id if self.user else "unknown")
+
+    @app_commands.default_permissions(manage_guild=True)
+    @app_commands.guild_only()
+    async def verification_panel(self, interaction: discord.Interaction) -> None:
+        settings = self.verification_settings
+        if not interaction.guild or not interaction.channel:
+            await interaction.response.send_message(brand_text("サーバー内で実行してください。"), ephemeral=True)
+            return
+        configured_guild = int(os.getenv("VERIFY_GUILD_ID", os.getenv("GUILD_ID", "0")))
+        if configured_guild and interaction.guild_id != configured_guild:
+            await interaction.response.send_message(brand_text("このコマンドは設定されたサーバー内で使用してください。"), ephemeral=True)
+            return
+        if not interaction.permissions.manage_guild:
+            await interaction.response.send_message(brand_text("サーバー管理権限が必要です。"), ephemeral=True)
+            return
+        if not settings.base_url.startswith("https://"):
+            await interaction.response.send_message(brand_text("認証WebサイトのURLが設定されていません。"), ephemeral=True)
+            return
+        embed = discord.Embed(
+            title="サーバー認証",
+            description="サーバーに参加した方は、以下のボタンからDiscord認証を行ってください。\n\n認証が完了すると、自動的に認証済みロールが付与されます。",
+            color=discord.Color.blurple(),
+        )
+        embed.set_footer(text=f"Verify System • {BRAND_TEXT}")
+        view = discord.ui.View(timeout=None)
+        view.add_item(discord.ui.Button(label="Discordで認証する", style=discord.ButtonStyle.link, url=settings.base_url + "/auth/discord"))
+        await interaction.channel.send(embed=embed, view=view)
+        await interaction.response.send_message(brand_text("認証パネルを設置しました。"), ephemeral=True)
+
+    async def _process_verification_job(self, job: dict[str, Any], session: aiohttp.ClientSession) -> None:
+        job_id = job.get("jobId")
+        user_id = job.get("userId")
+        access_token = job.get("accessToken")
+        if not isinstance(job_id, str) or not isinstance(user_id, str) or not re.fullmatch(r"\d{17,20}", user_id) or not isinstance(access_token, str):
+            raise ValueError("invalid_job_payload")
+        guild_id = int(os.getenv("VERIFY_GUILD_ID", os.getenv("GUILD_ID", "0")))
+        role_id = int(os.getenv("VERIFIED_ROLE_ID", "0"))
+        if not guild_id or not role_id:
+            raise RuntimeError("verification_guild_or_role_not_configured")
+        guild = self.get_guild(guild_id) or await self.fetch_guild(guild_id)
+        role = guild.get_role(role_id)
+        if role is None:
+            role = discord.utils.get(await guild.fetch_roles(), id=role_id)
+        if role is None:
+            raise RuntimeError("role_not_found")
+        bot_member = guild.me
+        if bot_member is None:
+            bot_member = await guild.fetch_member(self.user.id)
+        if not bot_member.guild_permissions.manage_roles:
+            raise RuntimeError("bot_missing_manage_roles")
+        if role.managed or role.position >= bot_member.top_role.position:
+            raise RuntimeError("role_hierarchy_invalid")
+        url = f"https://discord.com/api/v10/guilds/{guild_id}/members/{user_id}"
+        async with session.put(
+            url,
+            headers={"Authorization": f"Bot {TOKEN}", "Content-Type": "application/json"},
+            json={"access_token": access_token},
+            timeout=aiohttp.ClientTimeout(total=12),
+        ) as response:
+            if response.status not in (200, 201, 204):
+                raise RuntimeError(f"discord_guild_join_http_{response.status}")
+        member = await guild.fetch_member(int(user_id))
+        await member.add_roles(role, reason="OAuth2 verification completed")
+
+    async def _verification_worker(self) -> None:
+        await self.wait_until_ready()
+        web_port = os.getenv("VERIFY_WEB_PORT") or os.getenv("PORT", "3000")
+        default_internal_url = f"http://127.0.0.1:{web_port}"
+        base_url = (os.getenv("VERIFY_INTERNAL_API_URL") or default_internal_url).rstrip("/")
+        secret = self.verification_settings.bot_api_secret
+        parsed_api_url = urlsplit(base_url)
+        local_http = parsed_api_url.scheme == "http" and parsed_api_url.hostname in {"127.0.0.1", "localhost", "::1"}
+        if not base_url or len(secret) < 32:
+            log.error("Verification worker is disabled: VERIFY_BASE_URL or VERIFY_BOT_API_SECRET is missing.")
+            return
+        if parsed_api_url.scheme != "https" and not local_http:
+            log.error("VERIFY_INTERNAL_API_URL must use HTTPS unless it points to localhost.")
+            return
+        poll_ms = max(2000, min(int(os.getenv("VERIFY_POLL_INTERVAL_MS", "5000")), 60000))
+        headers = {"Authorization": f"Bearer {secret}"}
+        timeout = aiohttp.ClientTimeout(total=18)
+        log.info("Verification job worker started (poll interval: %sms)", poll_ms)
+        async with aiohttp.ClientSession(timeout=timeout) as session:
+            while not self.is_closed():
+                job_id = None
+                try:
+                    async with session.get(base_url + "/internal/jobs/next", headers=headers) as response:
+                        if response.status == 204:
+                            await asyncio.sleep(poll_ms / 1000)
+                            continue
+                        if response.status != 200:
+                            raise RuntimeError(f"job_poll_http_{response.status}")
+                        job = await response.json()
+                    job_id = job.get("jobId") if isinstance(job, dict) else None
+                    try:
+                        await self._process_verification_job(job, session)
+                        async with session.post(base_url + f"/internal/jobs/{job_id}/complete", headers=headers) as completed:
+                            if completed.status != 200:
+                                raise RuntimeError(f"job_complete_http_{completed.status}")
+                        log.info("Verification job completed: %s", job_id)
+                    except Exception as error:
+                        log.warning("Verification job failed (%s): %s", job_id, error)
+                        if isinstance(job_id, str):
+                            try:
+                                async with session.post(
+                                    base_url + f"/internal/jobs/{job_id}/fail",
+                                    headers={**headers, "Content-Type": "application/json"},
+                                    json={"error": str(error)[:120]},
+                                ) as failed:
+                                    if failed.status != 200:
+                                        log.error("Could not report verification failure: HTTP %s", failed.status)
+                            except aiohttp.ClientError:
+                                log.exception("Could not report verification failure")
+                except asyncio.CancelledError:
+                    raise
+                except (aiohttp.ClientError, asyncio.TimeoutError, ValueError, RuntimeError):
+                    log.exception("Verification polling error")
+                await asyncio.sleep(poll_ms / 1000)
+
+    async def close(self) -> None:
+        if self.verification_task and not self.verification_task.done():
+            self.verification_task.cancel()
+            try:
+                await self.verification_task
+            except asyncio.CancelledError:
+                pass
+        await super().close()
 
     async def reroll_giveaway(self, message_id: str) -> dict[str, Any] | None:
         lock = self.giveaway_locks.setdefault(message_id, asyncio.Lock())
@@ -472,9 +612,39 @@ async def ticket_close(interaction: discord.Interaction) -> None:
     await close_ticket(interaction)
 
 
-if __name__ == "__main__":
+async def run_services() -> None:
     if not TOKEN:
         raise RuntimeError("DISCORD_TOKEN が設定されていません。.env.example を参考に設定してください。")
     if not MOD_ROLE_ID or not TICKET_CATEGORY_ID:
         raise RuntimeError("MOD_ROLE_ID と TICKET_CATEGORY_ID を設定してください。")
-    bot.run(TOKEN)
+    app = create_verification_app()
+    config = uvicorn.Config(
+        app,
+        host=os.getenv("VERIFY_WEB_HOST", "0.0.0.0"),
+        port=int(os.getenv("VERIFY_WEB_PORT") or os.getenv("PORT", "3000")),
+        log_level="info",
+        proxy_headers=True,
+        forwarded_allow_ips=os.getenv("VERIFY_TRUSTED_PROXY_IPS", "127.0.0.1"),
+    )
+    server = uvicorn.Server(config)
+    web_task = asyncio.create_task(server.serve(), name="verification-web")
+    bot_task = asyncio.create_task(bot.start(TOKEN), name="discord-bot")
+    try:
+        done, pending = await asyncio.wait({web_task, bot_task}, return_when=asyncio.FIRST_COMPLETED)
+        for task in done:
+            exception = task.exception()
+            if exception:
+                raise exception
+        if bot_task in done:
+            server.should_exit = True
+        if web_task in done:
+            await bot.close()
+    finally:
+        server.should_exit = True
+        if not bot_task.done():
+            await bot.close()
+        await asyncio.gather(web_task, bot_task, return_exceptions=True)
+
+
+if __name__ == "__main__":
+    asyncio.run(run_services())
